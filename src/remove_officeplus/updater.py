@@ -1,11 +1,17 @@
-"""检查下载页上是否有新版本。"""
+"""检查是否有新版本：优先 GitHub Releases API，访问不了 GitHub 时回退到国内下载页。"""
+import json
 import re
 import urllib.request
 
-from . import __version__, DOWNLOAD_URL
+from . import DOWNLOAD_URL, EXE_NAME, __version__
 
-# 下载页里 exe 文件名形如 Remove-OfficePlus-GUI-v1.3.0.exe
-_EXE_VERSION_RE = re.compile(r"Remove-OfficePlus-GUI-v(\d+(?:\.\d+)*)\.exe", re.IGNORECASE)
+GITHUB_REPO = "HenryYannis/remove-officeplus"
+GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+DEFAULT_TIMEOUT = 8
+_MAX_RESPONSE_BYTES = 2_000_000
+
+# 下载页里 exe 文件名形如 {EXE_NAME}-v<版本号>.exe
+_EXE_VERSION_RE = re.compile(rf"{re.escape(EXE_NAME)}-v(\d+(?:\.\d+)*)\.exe", re.IGNORECASE)
 
 
 def parse_version(text):
@@ -30,6 +36,19 @@ def parse_latest_version(html):
     return ".".join(str(part) for part in max(versions))
 
 
+def parse_github_release_version(payload):
+    """从 GitHub Releases API 返回的 JSON 里取出 tag_name 并解析版本号。"""
+    try:
+        data = json.loads(payload)
+    except (TypeError, ValueError) as e:
+        raise ValueError(f"GitHub API 返回的不是有效 JSON：{e}") from e
+    tag = data.get("tag_name") if isinstance(data, dict) else None
+    version = parse_version(tag)
+    if version is None:
+        raise ValueError("GitHub Release 里没有可识别的版本号")
+    return ".".join(str(part) for part in version)
+
+
 def is_newer(latest, current):
     """latest 是否比 current 新；任一版本号格式不对时返回 False。"""
     latest_parts = parse_version(latest)
@@ -42,12 +61,39 @@ def is_newer(latest, current):
     return latest_parts > current_parts
 
 
-def fetch_latest_version(url=DOWNLOAD_URL, timeout=8):
-    """抓取下载页并解析出最新版本号；网络错误或页面里没有版本信息时抛出异常。"""
-    request = urllib.request.Request(url, headers={"User-Agent": f"Remove-OfficePlus/{__version__}"})
+def _read_text(url, headers, timeout):
+    request = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(request, timeout=timeout) as response:
-        html = response.read(2_000_000).decode("utf-8", errors="replace")
+        return response.read(_MAX_RESPONSE_BYTES).decode("utf-8", errors="replace")
+
+
+def fetch_github_latest_version(url=GITHUB_LATEST_API, timeout=DEFAULT_TIMEOUT):
+    """调用 GitHub Releases API 获取最新正式版版本号。"""
+    payload = _read_text(url, {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": f"{EXE_NAME}/{__version__}",
+    }, timeout)
+    return parse_github_release_version(payload)
+
+
+def fetch_mirror_latest_version(url=DOWNLOAD_URL, timeout=DEFAULT_TIMEOUT):
+    """抓取国内下载页，从 exe 文件名解析最新版本号。"""
+    html = _read_text(url, {"User-Agent": f"{EXE_NAME}/{__version__}"}, timeout)
     latest = parse_latest_version(html)
     if latest is None:
-        raise ValueError("下载页里没有找到 Remove-OfficePlus-GUI-v*.exe 文件名")
+        raise ValueError(f"下载页里没有找到 {EXE_NAME}-v*.exe 文件名")
     return latest
+
+
+def fetch_latest_version(mirror_url=DOWNLOAD_URL, timeout=DEFAULT_TIMEOUT, api_url=GITHUB_LATEST_API):
+    """返回最新版本号：优先 GitHub API，失败时回退到下载页；两种方式都失败则抛出异常。"""
+    errors = []
+    try:
+        return fetch_github_latest_version(api_url, timeout=timeout)
+    except Exception as e:
+        errors.append(f"GitHub API：{e}")
+    try:
+        return fetch_mirror_latest_version(mirror_url, timeout=timeout)
+    except Exception as e:
+        errors.append(f"下载页：{e}")
+    raise RuntimeError("；".join(errors))

@@ -12,10 +12,13 @@ import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(ROOT, "src"))
-from remove_officeplus import __version__  # noqa: E402
+from remove_officeplus import EXE_NAME, __version__  # noqa: E402
 
-EXE_NAME = "Remove-OfficePlus-GUI"
 AUTHOR = "程小宝 (Cheng Xiaobao - xbkjz.cn)"
+PACKAGE_DIR = os.path.join(ROOT, "src", "remove_officeplus")
+PACKAGE_NAME = os.path.basename(PACKAGE_DIR)
+ICON_PATH = os.path.join(PACKAGE_DIR, "assets", "icon.ico")
+RULES_PATH = os.path.join(PACKAGE_DIR, "rules.json")
 
 VERSION_INFO = """VSVersionInfo(
   ffi=FixedFileInfo(filevers={tup}, prodvers={tup}, mask=0x3f, flags=0x0, OS=0x40004,
@@ -71,8 +74,10 @@ def build() -> int:
         "--noupx",  # UPX 压缩容易被杀毒软件误报
         "--name", EXE_NAME,
         "--paths", os.path.join(ROOT, "src"),
-        "--collect-all", "remove_officeplus",
         "--uac-admin",  # 自动向 Windows 请求 UAC 管理员提权
+        "--icon", ICON_PATH,
+        "--add-data", f"{RULES_PATH}{os.pathsep}{PACKAGE_NAME}",
+        "--add-data", f"{ICON_PATH}{os.pathsep}{PACKAGE_NAME}/assets",
         "--version-file", version_file,
         "--specpath", os.path.join(ROOT, "build"),  # 生成的 spec 放进 build，不污染仓库
         "--distpath", dist_dir,

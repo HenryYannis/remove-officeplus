@@ -1,3 +1,4 @@
+import os
 import sys
 import ctypes
 import threading
@@ -69,13 +70,22 @@ class ModernGUI(tk.Tk):
 
         # 检查管理员权限
         self.is_admin_user = is_admin()
+        self._checking_update = False
 
         self._setup_theme()
+        self._set_window_icon()
         self._create_widgets()
 
-        # 启动后后台自动执行一次排查扫描，并检查是否有新版本
+        # 启动后后台自动执行一次排查扫描
         self.after(200, self.start_scan)
-        self.after(600, self.start_update_check)
+
+    def _set_window_icon(self):
+        """窗口左上角和任务栏使用与 exe 相同的图标。"""
+        icon = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "icon.ico")
+        try:
+            self.iconbitmap(icon)
+        except (OSError, tk.TclError) as e:
+            print(f"[!] 设置窗口图标失败：{e!r}", file=sys.stderr)
 
     def _center_window(self, width: int, height: int):
         screen_width = self.winfo_screenwidth()
@@ -240,17 +250,17 @@ class ModernGUI(tk.Tk):
         site_link.pack(side="left")
         site_link.bind("<Button-1>", self._open_website)
 
-        # 右下角：下载最新版链接 + 当前版本号
-        download_link = tk.Label(
+        # 右下角：检查更新链接 + 当前版本号
+        update_link = tk.Label(
             bottom_bar,
-            text="下载最新版",
+            text="检查更新",
             bg="#F3F4F6",
             fg="#2563EB",
             font=("Microsoft YaHei UI", 9, "underline"),
             cursor="hand2"
         )
-        download_link.pack(side="right")
-        download_link.bind("<Button-1>", self._open_download)
+        update_link.pack(side="right")
+        update_link.bind("<Button-1>", self.start_update_check)
 
         version_label = tk.Label(
             bottom_bar,
@@ -324,30 +334,40 @@ class ModernGUI(tk.Tk):
 
     # ================= 异步任务 =================
 
-    def start_update_check(self):
-        """后台检查下载页上的最新版本，不阻塞界面，也不影响扫描和清理。"""
+    def start_update_check(self, event=None):
+        """点击「检查更新」后检查最新版本：有新版打开下载页，没有则弹窗提示。"""
+        if self._checking_update:
+            return
+        self._checking_update = True
+        self.log("[更新] 正在检查更新……", "info")
+
         def _worker():
             try:
                 latest = updater.fetch_latest_version()
             except Exception as e:
                 print(f"[!] 检查更新失败：{e!r}", file=sys.stderr)
                 msg = str(e)
-                self.after(0, lambda m=msg: self.log(f"[更新] 检查更新失败：{m}", "muted"))
+                self.after(0, lambda m=msg: self._on_update_checked(None, m))
                 return
             self.after(0, lambda v=latest: self._on_update_checked(v))
 
         threading.Thread(target=_worker, daemon=True).start()
 
-    def _on_update_checked(self, latest: str):
-        if not updater.is_newer(latest, __version__):
-            self.log(f"[更新] 当前已是最新版本 v{__version__}。", "success")
+    def _on_update_checked(self, latest, error=None):
+        self._checking_update = False
+        if error is not None:
+            self.log(f"[更新] 检查更新失败：{error}", "danger")
+            messagebox.showwarning(
+                "检查更新失败",
+                f"无法检查更新：{error}\n\n可以手动访问下载页：{DOWNLOAD_URL}"
+            )
             return
-        self.log(f"[更新] 发现新版本 v{latest}（当前 v{__version__}）。", "warn")
-        if messagebox.askyesno(
-            "发现新版本",
-            f"检测到新版本 v{latest}（当前版本 v{__version__}）。\n\n是否打开下载页获取最新版？"
-        ):
+        if updater.is_newer(latest, __version__):
+            self.log(f"[更新] 发现新版本 v{latest}（当前 v{__version__}），正在打开下载页。", "warn")
             self._open_download()
+        else:
+            self.log(f"[更新] 当前已是最新版本 v{__version__}。", "success")
+            messagebox.showinfo("检查更新", f"当前已是最新版本 v{__version__}。")
 
     def start_scan(self):
         self.set_buttons_state(False)

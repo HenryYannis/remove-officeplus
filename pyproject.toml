@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "remove-officeplus"
-version = "1.3.1"
+version = "1.3.2"
 description = "清理微软 OfficePLUS 加载项及残留"
 readme = "README.md"
 authors = [{ name = "程小宝 (Cheng Xiaobao)" }]
@@ -24,4 +24,4 @@ remove-officeplus-gui = "remove_officeplus.gui:launch_gui"
 where = ["src"]
 
 [tool.setuptools.package-data]
-remove_officeplus = ["rules.json"]
+remove_officeplus = ["rules.json", "assets/*.ico"]

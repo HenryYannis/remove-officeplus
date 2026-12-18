@@ -44,7 +44,7 @@ Other features:
 - **No dependencies**: a PowerShell script and a standalone exe; nothing to install on Windows 10 / 11.
 - **Automatic elevation**: a UAC prompt appears when admin rights are needed. If you approve with a different admin account, it still cleans the signed-in user's data.
 - **Look before you delete**: scan only (`-Scan` / `--scan`) and dry run (`--dry-run`).
-- **Update check**: when the GUI starts, it checks the mirror download page in the background; if a newer version exists, it asks whether to open the download page.
+- **Update check**: the "检查更新" (check for updates) link in the bottom-right corner checks the latest release via the GitHub Releases API (falling back to the mirror download page if GitHub is unreachable); it opens the download page when a newer version exists, otherwise it shows a popup saying you are up to date.
 
 It targets OfficePLUS specifically. If you meet a new variant or a similar add-in, please open an Issue.
 
@@ -54,7 +54,7 @@ It targets OfficePLUS specifically. If you meet a new variant or a similar add-i
 
 ### Option 1: download the exe (recommended)
 
-1. Download the latest `Remove-OfficePlus-GUI-v<version>.exe` (for example `Remove-OfficePlus-GUI-v1.3.1.exe`) from the [Releases page](https://github.com/HenryYannis/remove-officeplus/releases). If GitHub is unreachable, use the [mirror download page](https://files.xbkjz.cn/apps/officeplus/). The app shows its version in the bottom-right corner; the "下载最新版" (download latest) link opens that mirror page.
+1. Download the latest `Remove-OfficePlus-v<version>.exe` (for example `Remove-OfficePlus-v1.3.2.exe`) from the [Releases page](https://github.com/HenryYannis/remove-officeplus/releases). If GitHub is unreachable, use the [mirror download page](https://files.xbkjz.cn/apps/officeplus/). The app shows its version in the bottom-right corner; the "检查更新" (check for updates) link checks the latest release: it opens the download page when a newer version exists, otherwise it shows a popup saying you are up to date.
 2. Double-click it and choose "Yes" in the UAC prompt.
 3. Click "一键清理" (one-click clean). It cleans and then re-scans automatically.
 
@@ -217,7 +217,7 @@ The exe is not signed with a code-signing certificate, so SmartScreen may block 
 
 **How do I check the exe hasn't been tampered with?**
 
-Each Release includes `SHA256SUMS.txt`. Run `Get-FileHash .\Remove-OfficePlus-GUI-v*.exe` in PowerShell; if the hash matches the file, the download is unchanged.
+Each Release includes `SHA256SUMS.txt`. Run `Get-FileHash .\Remove-OfficePlus-v*.exe` in PowerShell; if the hash matches the file, the download is unchanged.
 
 **Does it affect Office itself?**
 

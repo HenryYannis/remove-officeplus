@@ -3,12 +3,14 @@
 - 清理完成弹窗按复检结果区分：全部清除 / 部分完成 / 失败，并显示备份和日志路径；
 - 统计卡片包含计划任务，各项加起来等于总数；
 - 点「提权」被 UAC 拒绝时有提示，而不是什么都不发生；
-- 检查更新能解析下载页版本号、发现新版本时弹窗询问，用户同意才打开下载页。
+- 检查更新优先调用 GitHub Releases API，失败时回退解析下载页；有新版打开下载页，已是最新或失败时弹窗提示；
+  启动时不再自动检查更新。
 没有 tkinter 或 winreg 的环境（如 Linux）会用假模块代替，只测逻辑。
 """
 import importlib
 import importlib.util
 import os
+import re
 import sys
 import threading
 import types
@@ -53,11 +55,6 @@ def check(cond, msg):
 class FakeMessagebox:
     def __init__(self):
         self.calls = []
-        self.answer = True
-
-    def askyesno(self, title, message):
-        self.calls.append(("askyesno", title, message))
-        return self.answer
 
     def __getattr__(self, kind):
         if not kind.startswith("show"):
@@ -74,7 +71,7 @@ class FakeLabel:
 
 
 class FakeApp:
-    """只带 _on_nuke_finished 用到的属性，不创建窗口。"""
+    """只带测试用到的属性，不创建窗口。"""
 
     def __init__(self):
         self.lines = []
@@ -153,25 +150,50 @@ def main():
 
     # 检查更新：版本号解析和比较
     html = (
-        '<a href="Remove-OfficePlus-GUI-v1.9.2.exe">x</a>'
-        '<a href="Remove-OfficePlus-GUI-v1.10.0.exe">x</a>'
-        '<a href="Remove-OfficePlus-GUI-v1.3.0.exe">x</a>'
+        '<a href="Remove-OfficePlus-v1.9.2.exe">x</a>'
+        '<a href="Remove-OfficePlus-v1.10.0.exe">x</a>'
+        '<a href="Remove-OfficePlus-v1.3.0.exe">x</a>'
     )
     check(updater.parse_latest_version(html) == "1.10.0", "下载页里有多个版本时取最高版本")
+    check(
+        updater.parse_latest_version('<a href="Remove-OfficePlus-GUI-v9.9.9.exe">x</a>') is None,
+        "不再识别旧版带 -GUI 的文件名",
+    )
     check(updater.parse_latest_version("<html></html>") is None, "下载页里没有 exe 文件名时返回 None")
     check(updater.is_newer("1.10.0", "1.9.9"), "1.10.0 比 1.9.9 新")
     check(not updater.is_newer("1.3.0", "1.3.0"), "版本相同不算更新")
     check(not updater.is_newer("1.2.9", "1.3.0"), "旧版本不算更新")
     check(not updater.is_newer("abc", "1.3.0"), "版本号格式不对时不算更新")
+    check(
+        updater.parse_github_release_version('{"tag_name": "v1.10.0"}') == "1.10.0",
+        "能从 GitHub Release 的 tag_name 解析版本号",
+    )
+    try:
+        updater.parse_github_release_version('{"name": "v1.10.0"}')
+        failed = False
+    except ValueError:
+        failed = True
+    check(failed, "GitHub Release 缺少 tag_name 时报错")
 
-    # 检查更新：抓取下载页（用本机临时 HTTP 服务，不访问外网）
+    # 检查更新：用本机临时 HTTP 服务模拟 GitHub API 和下载页，不访问外网
     from http.server import BaseHTTPRequestHandler, HTTPServer
 
     class UpdateHandler(BaseHTTPRequestHandler):
         def do_GET(self):
-            body = b"<html></html>" if self.path == "/empty" else html.encode("utf-8")
+            if self.path == "/release":
+                body = b'{"tag_name": "v1.10.0"}'
+                content_type = "application/json; charset=utf-8"
+            elif self.path == "/bad-release":
+                body = b'{"name": "broken"}'
+                content_type = "application/json; charset=utf-8"
+            elif self.path == "/empty":
+                body = b"<html></html>"
+                content_type = "text/html; charset=utf-8"
+            else:
+                body = html.encode("utf-8")
+                content_type = "text/html; charset=utf-8"
             self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Type", content_type)
             self.end_headers()
             self.wfile.write(body)
 
@@ -182,41 +204,66 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         base = f"http://127.0.0.1:{server.server_port}"
-        check(updater.fetch_latest_version(url=base + "/") == "1.10.0", "能从下载页抓取并解析最新版本")
+        check(updater.fetch_github_latest_version(url=base + "/release") == "1.10.0", "能从 GitHub API 获取最新版本")
+        check(
+            updater.fetch_latest_version(mirror_url=base + "/empty", api_url=base + "/release") == "1.10.0",
+            "优先使用 GitHub API 的版本号",
+        )
+        check(
+            updater.fetch_latest_version(mirror_url=base + "/", api_url=base + "/bad-release") == "1.10.0",
+            "GitHub API 失败时回退到下载页解析版本",
+        )
         try:
-            updater.fetch_latest_version(url=base + "/empty")
+            updater.fetch_latest_version(mirror_url=base + "/empty", api_url=base + "/bad-release")
             failed = False
-        except ValueError:
-            failed = True
-        check(failed, "下载页没有版本信息时报错而不是当作最新版")
+        except RuntimeError as e:
+            failed = "GitHub API" in str(e) and "下载页" in str(e)
+        check(failed, "GitHub API 和下载页都失败时报错并写明两边原因")
     finally:
         server.shutdown()
         server.server_close()
 
-    # 检查更新：GUI 提示与打开下载页
-    def run_update_check(latest, answer=True):
+    # 检查更新：点击后直接跳转或弹窗提示
+    def run_update_check(latest, error=None):
         box = FakeMessagebox()
-        box.answer = answer
         gui.messagebox = box
         app = FakeApp()
-        gui.ModernGUI._on_update_checked(app, latest)
+        gui.ModernGUI._on_update_checked(app, latest, error)
         return app, box.calls
 
     current = gui.__version__
     newer = f"{int(current.split('.')[0]) + 1}.0.0"
 
-    app, calls = run_update_check(newer, answer=True)
-    check(calls and calls[0][0] == "askyesno" and newer in calls[0][2], "发现新版本时弹窗询问")
-    check(app.opened_download, "用户同意后打开下载页")
-    check(any("[更新]" in m for _, m in app.lines), "检查更新结果写进日志")
+    app, calls = run_update_check(newer)
+    check(app.opened_download, "发现新版本时打开下载页")
+    check(not calls, "发现新版本时直接跳转，不额外弹窗")
+    check(any("发现新版本" in m for _, m in app.lines), "发现新版本写进日志")
 
-    app, calls = run_update_check(newer, answer=False)
-    check(calls and calls[0][0] == "askyesno", "发现新版本时弹窗询问")
-    check(not app.opened_download, "用户拒绝时不打开下载页")
-
-    app, calls = run_update_check(current, answer=True)
-    check(not calls, "已是最新版本时不弹窗")
+    app, calls = run_update_check(current)
     check(not app.opened_download, "已是最新版本时不打开下载页")
+    check(calls and calls[0][0] == "showinfo" and current in calls[0][2], "已是最新版本时弹窗提示")
+
+    app, calls = run_update_check(None, error="网络不可用")
+    check(not app.opened_download, "检查更新失败时不打开下载页")
+    check(calls and calls[0][0] == "showwarning" and "网络不可用" in calls[0][2], "检查更新失败时弹窗提示原因")
+
+    # 右下角入口：手动检查更新，启动时不再自动检查
+    check("下载最新版" not in src, "右下角不再显示「下载最新版」")
+    check("text=\"检查更新\"" in src, "右下角显示「检查更新」")
+    check(not re.search(r"self\.after\([^)]*start_update_check", src), "启动时不再自动检查更新")
+
+    # 窗口图标：和 exe 共用同一个 .ico
+    class FakeIconApp:
+        def __init__(self):
+            self.icon = None
+
+        def iconbitmap(self, icon):
+            self.icon = icon
+
+    icon_app = FakeIconApp()
+    gui.ModernGUI._set_window_icon(icon_app)
+    check(icon_app.icon and os.path.exists(icon_app.icon), "窗口启动时加载与 exe 共用的图标文件")
+    check(icon_app.icon.endswith(os.path.join("assets", "icon.ico")), "窗口图标指向 assets/icon.ico")
 
     if FAILS:
         print(f"\n{len(FAILS)} 项检查失败")
