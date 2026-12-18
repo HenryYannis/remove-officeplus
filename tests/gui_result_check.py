@@ -55,6 +55,11 @@ def check(cond, msg):
 class FakeMessagebox:
     def __init__(self):
         self.calls = []
+        self.answer = False
+
+    def askyesno(self, title, message):
+        self.calls.append(("askyesno", title, message))
+        return self.answer
 
     def __getattr__(self, kind):
         if not kind.startswith("show"):
@@ -79,6 +84,12 @@ class FakeApp:
         self.status_label = FakeLabel()
         self.buttons = None
         self.opened_download = False
+        self.last_report = None
+        self.is_admin_user = True
+        self.nuked = False
+
+    def start_nuke(self):
+        self.nuked = True
 
     def log(self, message, tag="info"):
         self.lines.append((tag, message))
@@ -246,6 +257,30 @@ def main():
     app, calls = run_update_check(None, error="网络不可用")
     check(not app.opened_download, "检查更新失败时不打开下载页")
     check(calls and calls[0][0] == "showwarning" and "网络不可用" in calls[0][2], "检查更新失败时弹窗提示原因")
+
+    # 清理前检查扫描结果：干净时只提示无需清理，有残留时才进入确认
+    box = FakeMessagebox()
+    gui.messagebox = box
+    clean_app = FakeApp()
+    clean_app.last_report = clean
+    gui.ModernGUI.confirm_nuke(clean_app)
+    check(box.calls and box.calls[0][0] == "showinfo" and box.calls[0][1] == "无需清理", "未发现残留时提示无需清理")
+    check(not clean_app.nuked, "未发现残留时不执行清理")
+
+    box = FakeMessagebox()
+    box.answer = False
+    gui.messagebox = box
+    dirty_app = FakeApp()
+    dirty_app.last_report = left
+    gui.ModernGUI.confirm_nuke(dirty_app)
+    check(box.calls and box.calls[0][0] == "askyesno", "发现残留时仍弹出清理确认")
+    check(not dirty_app.nuked, "用户取消时不执行清理")
+
+    box = FakeMessagebox()
+    gui.messagebox = box
+    empty_app = FakeApp()
+    gui.ModernGUI.confirm_nuke(empty_app)
+    check(box.calls and box.calls[0][0] == "showinfo" and box.calls[0][1] == "请稍候", "扫描尚未完成时提示稍候")
 
     # 右下角入口：手动检查更新，启动时不再自动检查
     check("下载最新版" not in src, "右下角不再显示「下载最新版」")

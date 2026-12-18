@@ -71,6 +71,7 @@ class ModernGUI(tk.Tk):
         # 检查管理员权限
         self.is_admin_user = is_admin()
         self._checking_update = False
+        self.last_report = None
 
         self._setup_theme()
         self._set_window_icon()
@@ -381,6 +382,7 @@ class ModernGUI(tk.Tk):
         threading.Thread(target=_worker, daemon=True).start()
 
     def _on_scan_finished(self, report: ScanReport):
+        self.last_report = report
         self.set_buttons_state(True)
         self.status_label.config(text=f"扫描完成：发现 {report.total_threats} 项相关残留")
 
@@ -443,6 +445,12 @@ class ModernGUI(tk.Tk):
             self.log(f"[提示] 检查完毕：共排查出 {report.total_threats} 处残留，点击「一键清理」即可清理。", "warn")
 
     def confirm_nuke(self):
+        if self.last_report is None:
+            messagebox.showinfo("请稍候", "正在扫描中，请等待扫描完成后再清理。")
+            return
+        if self.last_report.is_clean:
+            messagebox.showinfo("无需清理", "未发现 OfficePLUS 残留，系统处于干净状态，无需清理。")
+            return
         if not self.is_admin_user:
             if messagebox.askyesno("权限提示", "彻底清理系统服务与全局注册表需要管理员权限。\n\n是否立即以管理员权限重新启动？"):
                 self._do_elevate()

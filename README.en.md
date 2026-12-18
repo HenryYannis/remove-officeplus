@@ -56,7 +56,7 @@ It targets OfficePLUS specifically. If you meet a new variant or a similar add-i
 
 ### Option 1: download the exe (recommended)
 
-1. Download the latest `Remove-OfficePlus-v<version>.exe` (for example `Remove-OfficePlus-v1.3.2.exe`) from the [Releases page](https://github.com/HenryYannis/remove-officeplus/releases). If GitHub is unreachable, use the [mirror download page](https://files.xbkjz.cn/apps/officeplus/). The app shows its version in the bottom-right corner; the "检查更新" (check for updates) link checks the latest release: it opens the download page when a newer version exists, otherwise it shows a popup saying you are up to date.
+1. Download the latest `Remove-OfficePlus-v<version>.exe` (for example `Remove-OfficePlus-v1.3.3.exe`) from the [Releases page](https://github.com/HenryYannis/remove-officeplus/releases). If GitHub is unreachable, use the [mirror download page](https://files.xbkjz.cn/apps/officeplus/). The app shows its version in the bottom-right corner; the "检查更新" (check for updates) link checks the latest release: it opens the download page when a newer version exists, otherwise it shows a popup saying you are up to date.
 2. Double-click it and choose "Yes" in the UAC prompt.
 3. Click "一键清理" (one-click clean). It cleans and then re-scans automatically.
 

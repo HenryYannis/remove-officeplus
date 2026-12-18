@@ -56,7 +56,7 @@
 
 ### 方式 1：下载 exe（推荐）
 
-1. 到 [Releases 页面](https://github.com/HenryYannis/remove-officeplus/releases) 下载最新的 `Remove-OfficePlus-v版本号.exe`（例如 `Remove-OfficePlus-v1.3.2.exe`）。打不开 GitHub 的话，可以从[国内下载页](https://files.xbkjz.cn/apps/officeplus/)下载。程序窗口右下角显示当前版本号，点「检查更新」会检查最新版本：有新版时打开下载页，已是最新则弹窗提示。
+1. 到 [Releases 页面](https://github.com/HenryYannis/remove-officeplus/releases) 下载最新的 `Remove-OfficePlus-v版本号.exe`（例如 `Remove-OfficePlus-v1.3.3.exe`）。打不开 GitHub 的话，可以从[国内下载页](https://files.xbkjz.cn/apps/officeplus/)下载。程序窗口右下角显示当前版本号，点「检查更新」会检查最新版本：有新版时打开下载页，已是最新则弹窗提示。
 2. 双击运行，在 UAC 提示中点「是」。
 3. 点「一键清理」，程序会自动清理并复检。
 
