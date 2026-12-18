@@ -9,6 +9,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6.svg?logo=windows)
 
+![Remove-OfficePlus 预览图](docs/images/social-preview.png)
+
 ---
 
 ## 能清理什么

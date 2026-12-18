@@ -9,6 +9,8 @@ One-click removal of the Microsoft OfficePLUS Office add-in, its background serv
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6.svg?logo=windows)
 
+![Remove-OfficePlus preview](docs/images/social-preview.png)
+
 ---
 
 ## What it removes
