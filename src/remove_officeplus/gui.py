@@ -7,7 +7,7 @@ from tkinter import ttk, messagebox, scrolledtext
 from typing import Optional
 
 from . import __version__, DOWNLOAD_URL
-from . import cleaner, runlog
+from . import cleaner, runlog, updater
 from .scanner import run_scan, is_admin, ScanReport
 from .cleaner import run_nuke, elevate
 
@@ -73,8 +73,9 @@ class ModernGUI(tk.Tk):
         self._setup_theme()
         self._create_widgets()
 
-        # 启动后后台自动执行一次排查扫描
+        # 启动后后台自动执行一次排查扫描，并检查是否有新版本
         self.after(200, self.start_scan)
+        self.after(600, self.start_update_check)
 
     def _center_window(self, width: int, height: int):
         screen_width = self.winfo_screenwidth()
@@ -322,6 +323,31 @@ class ModernGUI(tk.Tk):
         self.nuke_btn.config(state=state)
 
     # ================= 异步任务 =================
+
+    def start_update_check(self):
+        """后台检查下载页上的最新版本，不阻塞界面，也不影响扫描和清理。"""
+        def _worker():
+            try:
+                latest = updater.fetch_latest_version()
+            except Exception as e:
+                print(f"[!] 检查更新失败：{e!r}", file=sys.stderr)
+                msg = str(e)
+                self.after(0, lambda m=msg: self.log(f"[更新] 检查更新失败：{m}", "muted"))
+                return
+            self.after(0, lambda v=latest: self._on_update_checked(v))
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_update_checked(self, latest: str):
+        if not updater.is_newer(latest, __version__):
+            self.log(f"[更新] 当前已是最新版本 v{__version__}。", "success")
+            return
+        self.log(f"[更新] 发现新版本 v{latest}（当前 v{__version__}）。", "warn")
+        if messagebox.askyesno(
+            "发现新版本",
+            f"检测到新版本 v{latest}（当前版本 v{__version__}）。\n\n是否打开下载页获取最新版？"
+        ):
+            self._open_download()
 
     def start_scan(self):
         self.set_buttons_state(False)

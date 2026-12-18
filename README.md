@@ -44,6 +44,7 @@
 - **零依赖**：PowerShell 脚本和独立 exe，Windows 10 / 11 不用装任何环境。
 - **自动提权**：需要管理员权限时弹出 UAC；用其他管理员账号授权时，清理的仍是当前登录用户的数据。
 - **只看不删**：支持只扫描（`-Scan` / `--scan`）和预演（`--dry-run`）。
+- **版本检测**：图形界面启动时会在后台检查国内下载页上的最新版本，发现新版会弹窗询问是否打开下载页。
 
 目前专门针对 OfficePLUS。遇到它的新变种或类似的加载项，欢迎提交 Issue。
 
@@ -53,7 +54,7 @@
 
 ### 方式 1：下载 exe（推荐）
 
-1. 到 [Releases 页面](https://github.com/HenryYannis/remove-officeplus/releases) 下载最新的 `Remove-OfficePlus-GUI-v版本号.exe`（例如 `Remove-OfficePlus-GUI-v1.3.0.exe`）。打不开 GitHub 的话，可以从[国内下载页](https://files.xbkjz.cn/apps/officeplus/)下载。程序窗口右下角显示当前版本号，点「下载最新版」会打开国内下载页。
+1. 到 [Releases 页面](https://github.com/HenryYannis/remove-officeplus/releases) 下载最新的 `Remove-OfficePlus-GUI-v版本号.exe`（例如 `Remove-OfficePlus-GUI-v1.3.1.exe`）。打不开 GitHub 的话，可以从[国内下载页](https://files.xbkjz.cn/apps/officeplus/)下载。程序窗口右下角显示当前版本号，点「下载最新版」会打开国内下载页。
 2. 双击运行，在 UAC 提示中点「是」。
 3. 点「一键清理」，程序会自动清理并复检。
 

@@ -2,13 +2,15 @@
 
 - 清理完成弹窗按复检结果区分：全部清除 / 部分完成 / 失败，并显示备份和日志路径；
 - 统计卡片包含计划任务，各项加起来等于总数；
-- 点「提权」被 UAC 拒绝时有提示，而不是什么都不发生。
+- 点「提权」被 UAC 拒绝时有提示，而不是什么都不发生；
+- 检查更新能解析下载页版本号、发现新版本时弹窗询问，用户同意才打开下载页。
 没有 tkinter 或 winreg 的环境（如 Linux）会用假模块代替，只测逻辑。
 """
 import importlib
 import importlib.util
 import os
 import sys
+import threading
 import types
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -36,7 +38,7 @@ if not tk_ok:
         sys.modules["tkinter." + sub] = m
     sys.modules["tkinter"] = tk
 
-from remove_officeplus import gui  # noqa: E402
+from remove_officeplus import gui, updater  # noqa: E402
 from remove_officeplus.scanner import ScanReport  # noqa: E402
 
 FAILS = []
@@ -51,6 +53,11 @@ def check(cond, msg):
 class FakeMessagebox:
     def __init__(self):
         self.calls = []
+        self.answer = True
+
+    def askyesno(self, title, message):
+        self.calls.append(("askyesno", title, message))
+        return self.answer
 
     def __getattr__(self, kind):
         if not kind.startswith("show"):
@@ -74,9 +81,13 @@ class FakeApp:
         self.rescanned = None
         self.status_label = FakeLabel()
         self.buttons = None
+        self.opened_download = False
 
     def log(self, message, tag="info"):
         self.lines.append((tag, message))
+
+    def _open_download(self):
+        self.opened_download = True
 
     def _on_scan_finished(self, report):
         self.rescanned = report
@@ -139,6 +150,73 @@ def main():
     gui.elevate = broken
     gui.ModernGUI._do_elevate(object())
     check(box.calls and box.calls[0][0] == "showerror", "提权出错时弹出错误提示")
+
+    # 检查更新：版本号解析和比较
+    html = (
+        '<a href="Remove-OfficePlus-GUI-v1.9.2.exe">x</a>'
+        '<a href="Remove-OfficePlus-GUI-v1.10.0.exe">x</a>'
+        '<a href="Remove-OfficePlus-GUI-v1.3.0.exe">x</a>'
+    )
+    check(updater.parse_latest_version(html) == "1.10.0", "下载页里有多个版本时取最高版本")
+    check(updater.parse_latest_version("<html></html>") is None, "下载页里没有 exe 文件名时返回 None")
+    check(updater.is_newer("1.10.0", "1.9.9"), "1.10.0 比 1.9.9 新")
+    check(not updater.is_newer("1.3.0", "1.3.0"), "版本相同不算更新")
+    check(not updater.is_newer("1.2.9", "1.3.0"), "旧版本不算更新")
+    check(not updater.is_newer("abc", "1.3.0"), "版本号格式不对时不算更新")
+
+    # 检查更新：抓取下载页（用本机临时 HTTP 服务，不访问外网）
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class UpdateHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = b"<html></html>" if self.path == "/empty" else html.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), UpdateHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        base = f"http://127.0.0.1:{server.server_port}"
+        check(updater.fetch_latest_version(url=base + "/") == "1.10.0", "能从下载页抓取并解析最新版本")
+        try:
+            updater.fetch_latest_version(url=base + "/empty")
+            failed = False
+        except ValueError:
+            failed = True
+        check(failed, "下载页没有版本信息时报错而不是当作最新版")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    # 检查更新：GUI 提示与打开下载页
+    def run_update_check(latest, answer=True):
+        box = FakeMessagebox()
+        box.answer = answer
+        gui.messagebox = box
+        app = FakeApp()
+        gui.ModernGUI._on_update_checked(app, latest)
+        return app, box.calls
+
+    current = gui.__version__
+    newer = f"{int(current.split('.')[0]) + 1}.0.0"
+
+    app, calls = run_update_check(newer, answer=True)
+    check(calls and calls[0][0] == "askyesno" and newer in calls[0][2], "发现新版本时弹窗询问")
+    check(app.opened_download, "用户同意后打开下载页")
+    check(any("[更新]" in m for _, m in app.lines), "检查更新结果写进日志")
+
+    app, calls = run_update_check(newer, answer=False)
+    check(calls and calls[0][0] == "askyesno", "发现新版本时弹窗询问")
+    check(not app.opened_download, "用户拒绝时不打开下载页")
+
+    app, calls = run_update_check(current, answer=True)
+    check(not calls, "已是最新版本时不弹窗")
+    check(not app.opened_download, "已是最新版本时不打开下载页")
 
     if FAILS:
         print(f"\n{len(FAILS)} 项检查失败")
